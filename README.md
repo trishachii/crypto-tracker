@@ -76,7 +76,7 @@ pip install -r requirements.txt
 ### 4. Configure environment
 
 ```powershell
-copy .env.example .env
+Copy-Item .env.example .env
 # Edit .env if you want to change any defaults — the defaults work out of the box.
 ```
 
