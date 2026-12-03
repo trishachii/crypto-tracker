@@ -4,6 +4,20 @@ set -euo pipefail
 # Disable path conversion when running under MSYS / Git Bash on Windows
 export MSYS_NO_PATHCONV=1
 
+if ! command -v docker &>/dev/null; then
+    for docker_dir in \
+        "$LOCALAPPDATA/Programs/DockerDesktop/resources/bin" \
+        "/c/Users/$USER/AppData/Local/Programs/DockerDesktop/resources/bin" \
+        "/usr/local/bin" \
+        "/opt/homebrew/bin" \
+        "/Applications/Docker.app/Contents/Resources/bin"; do
+        if [ -d "$docker_dir" ]; then
+            export PATH="$docker_dir:$PATH"
+            break
+        fi
+    done
+fi
+
 CONTAINER_NAME="kafka"
 TOPIC_NAME="${1:-crypto-prices}"
 PARTITIONS=3

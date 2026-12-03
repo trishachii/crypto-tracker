@@ -6,6 +6,7 @@ import logging
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import Any
 
 from crypto_tracker.consumer.alerts import Alert
 from crypto_tracker.schema import PriceEvent
@@ -46,6 +47,7 @@ class Detector:
         drop_pct: float = 5.0,
         spike_pct: float = 5.0,
         cooldown_seconds: int = 300,
+        max_window_seconds: int | None = None,
     ) -> None:
         if window_seconds <= 0:
             raise ValueError(f"window_seconds must be > 0, got {window_seconds}")
@@ -68,6 +70,7 @@ class Detector:
         self.drop_pct = float(drop_pct)
         self.spike_pct = float(spike_pct)
         self.cooldown_seconds = cooldown_seconds
+        self.max_window_seconds = max(window_seconds, max_window_seconds) if max_window_seconds is not None else window_seconds
 
         # Per-symbol state isolation
         self._states: dict[str, _SymbolState] = {}
@@ -97,20 +100,22 @@ class Detector:
         state.last_timestamp = event.timestamp
         state.samples.append((event.timestamp, event.price))
 
-        # Evict samples whose age is > window_seconds.
-        # Retain samples where sample_ts >= event.timestamp - window_seconds.
-        cutoff = event.timestamp - timedelta(seconds=self.window_seconds)
+        # Evict samples whose age is > max_window_seconds
+        cutoff = event.timestamp - timedelta(seconds=self.max_window_seconds)
         while state.samples and state.samples[0][0] < cutoff:
             state.samples.popleft()
 
+        # Samples within active alert window
+        active_cutoff = event.timestamp - timedelta(seconds=self.window_seconds)
+        window_samples = [p for ts, p in state.samples if ts >= active_cutoff]
+
         # First message or single sample window cannot calculate drop/spike across history
-        if len(state.samples) < 2:
+        if len(window_samples) < 2:
             return []
 
         # Find window extrema
-        prices = [p for _, p in state.samples]
-        high = max(prices)
-        low = min(prices)
+        high = max(window_samples)
+        low = min(window_samples)
 
         alerts: list[Alert] = []
 
@@ -163,3 +168,65 @@ class Detector:
                 )
 
         return alerts
+
+    def update_thresholds(
+        self,
+        drop_pct: float | None = None,
+        spike_pct: float | None = None,
+        window_seconds: int | None = None,
+    ) -> None:
+        """Dynamically update threshold percentages and/or window size."""
+        if drop_pct is not None:
+            if drop_pct <= 0:
+                raise ValueError(f"drop_pct must be > 0, got {drop_pct}")
+            self.drop_pct = float(drop_pct)
+        if spike_pct is not None:
+            if spike_pct <= 0:
+                raise ValueError(f"spike_pct must be > 0, got {spike_pct}")
+            self.spike_pct = float(spike_pct)
+        if window_seconds is not None:
+            if window_seconds <= 0:
+                raise ValueError(f"window_seconds must be > 0, got {window_seconds}")
+            self.window_seconds = window_seconds
+            self.max_window_seconds = max(self.max_window_seconds, window_seconds)
+
+    def get_symbol_stats(self, symbol: str, windows: tuple[int, ...] = (60, 300, 900)) -> dict[str, Any] | None:
+        """Compute multi-window metrics (1m, 5m, 15m) and price history for a given symbol."""
+        state = self._states.get(symbol)
+        if not state or not state.samples:
+            return None
+
+        now = state.samples[-1][0]
+        current_price = state.samples[-1][1]
+
+        stats_by_window: dict[int, dict[str, Any]] = {}
+        for w in windows:
+            cutoff = now - timedelta(seconds=w)
+            window_prices = [p for ts, p in state.samples if ts >= cutoff]
+            if not window_prices:
+                continue
+            w_high = max(window_prices)
+            w_low = min(window_prices)
+            w_drop = ((w_high - current_price) / w_high) * 100.0 if w_high > 0 else 0.0
+            w_spike = ((current_price - w_low) / w_low) * 100.0 if w_low > 0 else 0.0
+            w_change = ((current_price - window_prices[0]) / window_prices[0]) * 100.0 if window_prices[0] > 0 else 0.0
+
+            stats_by_window[w] = {
+                "high": w_high,
+                "low": w_low,
+                "drop_pct": round(w_drop, 2),
+                "spike_pct": round(w_spike, 2),
+                "change_pct": round(w_change, 2),
+                "samples_count": len(window_prices),
+            }
+
+        return {
+            "symbol": symbol,
+            "current_price": current_price,
+            "last_timestamp": now.isoformat(),
+            "windows": stats_by_window,
+            "history": [
+                {"timestamp": ts.isoformat(), "price": p}
+                for ts, p in list(state.samples)[-60:]
+            ],
+        }

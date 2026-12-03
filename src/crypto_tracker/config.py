@@ -53,6 +53,8 @@ class Settings:
     POLL_INTERVAL_SECONDS: float = 5.0
     BINANCE_BASE_URL: str = "https://api.binance.com"
     HTTP_TIMEOUT_SECONDS: float = 5.0
+    USE_WEBSOCKET: bool = True
+    WEB_PORT: int = 5000
 
     # Simulation
     SIMULATE: bool = False
@@ -84,6 +86,8 @@ class Settings:
             raise ValueError("BINANCE_BASE_URL cannot be empty")
         if self.HTTP_TIMEOUT_SECONDS <= 0:
             raise ValueError("HTTP_TIMEOUT_SECONDS must be > 0")
+        if not (1 <= self.WEB_PORT <= 65535):
+            raise ValueError(f"WEB_PORT must be between 1 and 65535, got {self.WEB_PORT}")
         if self.SIM_CRASH_AFTER_TICKS < 1:
             raise ValueError("SIM_CRASH_AFTER_TICKS must be >= 1")
         if self.SIM_SPIKE_AFTER_TICKS < 1:
@@ -133,6 +137,16 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
     except ValueError as e:
         raise ValueError(f"Invalid HTTP_TIMEOUT_SECONDS: {e}") from e
 
+    if "USE_WEBSOCKET" in env:
+        use_websocket = _parse_bool("USE_WEBSOCKET", env["USE_WEBSOCKET"])
+    else:
+        use_websocket = defaults.USE_WEBSOCKET
+
+    try:
+        web_port = int(env.get("WEB_PORT", str(defaults.WEB_PORT)))
+    except ValueError as e:
+        raise ValueError(f"Invalid WEB_PORT: {e}") from e
+
     if "SIMULATE" in env:
         simulate = _parse_bool("SIMULATE", env["SIMULATE"])
     else:
@@ -181,6 +195,8 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         POLL_INTERVAL_SECONDS=poll_interval,
         BINANCE_BASE_URL=binance_base_url,
         HTTP_TIMEOUT_SECONDS=http_timeout,
+        USE_WEBSOCKET=use_websocket,
+        WEB_PORT=web_port,
         SIMULATE=simulate,
         SIM_CRASH_AFTER_TICKS=sim_crash_ticks,
         SIM_SPIKE_AFTER_TICKS=sim_spike_ticks,

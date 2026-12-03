@@ -227,3 +227,36 @@ def test_bounded_window_size_over_long_sequence():
     state = detector._states["BTCUSDT"]
     assert len(state.samples) <= 61
     assert len(state.samples) >= 60
+
+
+def test_update_thresholds_dynamic():
+    detector = Detector(window_seconds=300, drop_pct=5.0, spike_pct=5.0)
+    detector.update_thresholds(drop_pct=3.0, spike_pct=4.0, window_seconds=600)
+    assert detector.drop_pct == 3.0
+    assert detector.spike_pct == 4.0
+    assert detector.window_seconds == 600
+
+    with pytest.raises(ValueError, match="drop_pct must be > 0"):
+        detector.update_thresholds(drop_pct=0.0)
+    with pytest.raises(ValueError, match="spike_pct must be > 0"):
+        detector.update_thresholds(spike_pct=-1.0)
+    with pytest.raises(ValueError, match="window_seconds must be > 0"):
+        detector.update_thresholds(window_seconds=0)
+
+
+def test_get_symbol_stats_multi_window():
+    detector = Detector(window_seconds=300, max_window_seconds=900)
+    assert detector.get_symbol_stats("BTCUSDT") is None
+
+    # Populate 10 events over 60 seconds: 100 to 110
+    for i in range(11):
+        detector.process(make_event("BTCUSDT", 100.0 + i, offset_seconds=i * 6))
+
+    stats = detector.get_symbol_stats("BTCUSDT", windows=(60, 300))
+    assert stats is not None
+    assert stats["symbol"] == "BTCUSDT"
+    assert stats["current_price"] == 110.0
+    assert 60 in stats["windows"]
+    assert stats["windows"][60]["high"] == 110.0
+    assert stats["windows"][60]["low"] == 100.0
+    assert len(stats["history"]) == 11

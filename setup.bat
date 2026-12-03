@@ -1,6 +1,16 @@
 @echo off
 setlocal
 
+REM ── 0. Ensure Docker is in PATH ──────────────────────────────
+where docker >nul 2>&1
+if errorlevel 1 (
+    if exist "%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin\docker.exe" (
+        set "PATH=%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin;%PATH%"
+    ) else if exist "%ProgramFiles%\Docker\Docker\resources\bin\docker.exe" (
+        set "PATH=%ProgramFiles%\Docker\Docker\resources\bin;%PATH%"
+    )
+)
+
 echo ============================================================
 echo  CRYPTO TRACKER - FIRST-TIME SETUP (Windows)
 echo ============================================================
@@ -58,6 +68,6 @@ echo  Next steps:
 echo    Run tests:        test.bat
 echo    Simulation demo:  demo.bat
 echo    Live Binance:     live.bat
-echo    Kafka UI:         http://localhost:8080
+echo    Kafka UI:         http://localhost:8085
 echo ============================================================
 pause

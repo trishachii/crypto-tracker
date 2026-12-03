@@ -4,6 +4,16 @@ param (
 
 $ErrorActionPreference = "Stop"
 
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    $userDocker = "$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin"
+    $progDocker = "$env:ProgramFiles\Docker\Docker\resources\bin"
+    if (Test-Path "$userDocker\docker.exe") {
+        $env:Path = "$userDocker;$env:Path"
+    } elseif (Test-Path "$progDocker\docker.exe") {
+        $env:Path = "$progDocker;$env:Path"
+    }
+}
+
 $ContainerName = "kafka"
 $Partitions = 3
 $ReplicationFactor = 1

@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>⚡ Crypto Tracker Pro | Live Trader Dashboard</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brandDark: '#0b0e14',
+            brandCard: '#151a24',
+            brandBorder: '#232b3b',
+            accentGreen: '#10b981',
+            accentRed: '#ef4444',
+            accentCyan: '#06b6d4',
+          },
+          fontFamily: {
+            mono: ['JetBrains Mono', 'Fira Code', 'Consolas', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @keyframes flashGreen {
+      0% { background-color: rgba(16, 185, 129, 0.4); }
+      100% { background-color: transparent; }
+    }
+    @keyframes flashRed {
+      0% { background-color: rgba(239, 68, 68, 0.4); }
+      100% { background-color: transparent; }
+    }
+    .flash-up { animation: flashGreen 0.7s ease-out; }
+    .flash-down { animation: flashRed 0.7s ease-out; }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0e14; }
+    ::-webkit-scrollbar-thumb { background: #232b3b; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #374151; }
+  </style>
+</head>
+<body class="bg-brandDark text-slate-100 min-h-screen flex flex-col font-sans selection:bg-accentCyan selection:text-black">
+
+  <!-- TOP NAVBAR -->
+  <header class="border-b border-brandBorder bg-brandCard/80 backdrop-blur px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50">
+    <div class="flex items-center gap-3">
+      <div class="h-9 w-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-emerald-400 flex items-center justify-center shadow-lg shadow-cyan-500/20 font-black text-black text-xl">
+        ⚡
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg font-bold tracking-tight text-white">CRYPTO TRACKER <span class="text-accentCyan font-mono text-sm px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-800">PRO</span></h1>
+          <span id="conn-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-950/80 text-emerald-400 border border-emerald-800">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            CONNECTED
+          </span>
+        </div>
+        <p class="text-xs text-slate-400">Low-latency Kafka stream &bull; Real-time Binance feeds</p>
+      </div>
+    </div>
+
+    <!-- QUICK ACTIONS & AUDIO -->
+    <div class="flex items-center gap-3">
+      <button id="btn-sound" onclick="toggleAudio()" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-brandBorder bg-brandCard hover:border-slate-500 transition flex items-center gap-1.5 text-slate-300">
+        <span id="sound-icon">🔊</span> <span id="sound-text">Sound: ON</span>
+      </button>
+
+      <button id="btn-notify" onclick="requestDesktopNotifications()" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-brandBorder bg-brandCard hover:border-slate-500 transition flex items-center gap-1.5 text-slate-300">
+        🔔 Desktop Push
+      </button>
+
+      <div class="h-4 w-px bg-brandBorder"></div>
+
+      <a href="http://localhost:8085" target="_blank" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 hover:border-cyan-500 text-slate-300 hover:text-cyan-400 transition flex items-center gap-1">
+        Kafka UI ↗
+      </a>
+    </div>
+  </header>
+
+  <!-- CONTROLS & TRADER THRESHOLD BAR -->
+  <section class="bg-brandCard/40 border-b border-brandBorder px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center flex-wrap gap-5 text-sm">
+      <!-- Threshold Slider -->
+      <div class="flex items-center gap-3 bg-brandCard px-3 py-1.5 rounded-lg border border-brandBorder">
+        <span class="text-xs text-slate-400 font-semibold tracking-wide">ALERT THRESHOLD:</span>
+        <input type="range" id="threshold-slider" min="1" max="10" step="0.5" value="5" oninput="onThresholdChange(this.value)" class="w-28 accent-cyan-400 cursor-pointer">
+        <span id="threshold-val" class="font-mono font-bold text-accentCyan text-sm w-12">&plusmn;5.0%</span>
+      </div>
+
+      <!-- Window Selector -->
+      <div class="flex items-center gap-2 bg-brandCard px-3 py-1.5 rounded-lg border border-brandBorder">
+        <span class="text-xs text-slate-400 font-semibold tracking-wide">WINDOW:</span>
+        <div class="inline-flex rounded-md shadow-sm" role="group">
+          <button type="button" onclick="setWindow(60)" id="btn-win-60" class="px-2.5 py-0.5 text-xs font-medium rounded-l-lg border border-brandBorder bg-brandCard text-slate-400 hover:text-white">1m</button>
+          <button type="button" onclick="setWindow(300)" id="btn-win-300" class="px-2.5 py-0.5 text-xs font-medium border-t border-b border-brandBorder bg-cyan-950 text-cyan-400 font-bold">5m</button>
+          <button type="button" onclick="setWindow(900)" id="btn-win-900" class="px-2.5 py-0.5 text-xs font-medium rounded-r-lg border border-brandBorder bg-brandCard text-slate-400 hover:text-white">15m</button>
+        </div>
+      </div>
+
+      <div class="text-xs text-slate-400 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Cooldown: <span class="font-mono text-slate-200">300s</span>
+      </div>
+    </div>
+
+    <div class="text-xs text-slate-400 font-mono" id="last-tick-clock">
+      Syncing...
+    </div>
+  </section>
+
+  <!-- MAIN DASHBOARD CONTENT -->
+  <main class="flex-1 p-6 space-y-6 max-w-7xl mx-auto w-full">
+
+    <!-- 1. LIVE TICKER CARDS -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5" id="ticker-cards">
+      <!-- BTC Card -->
+      <div id="card-BTCUSDT" class="bg-brandCard border border-brandBorder rounded-2xl p-5 shadow-lg relative overflow-hidden transition-all duration-200 hover:border-slate-600">
+        <div class="flex justify-between items-start mb-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-black text-lg text-white">BTC</span>
+              <span class="text-xs font-mono text-slate-400">BTC/USDT</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5" id="source-BTCUSDT">source: --</p>
+          </div>
+          <span id="badge-BTCUSDT" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">--%</span>
+        </div>
+        <div class="my-3">
+          <div id="price-BTCUSDT" class="text-3xl font-extrabold font-mono tracking-tight text-white transition-colors duration-150">$--.---</div>
+        </div>
+        <div class="pt-3 border-t border-brandBorder/60 flex justify-between text-xs text-slate-400 font-mono">
+          <div>H: <span id="high-BTCUSDT" class="text-emerald-400 font-medium">--</span></div>
+          <div>L: <span id="low-BTCUSDT" class="text-rose-400 font-medium">--</span></div>
+          <div>Ticks: <span id="samples-BTCUSDT" class="text-slate-300 font-medium">0</span></div>
+        </div>
+      </div>
+
+      <!-- ETH Card -->
+      <div id="card-ETHUSDT" class="bg-brandCard border border-brandBorder rounded-2xl p-5 shadow-lg relative overflow-hidden transition-all duration-200 hover:border-slate-600">
+        <div class="flex justify-between items-start mb-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-black text-lg text-white">ETH</span>
+              <span class="text-xs font-mono text-slate-400">ETH/USDT</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5" id="source-ETHUSDT">source: --</p>
+          </div>
+          <span id="badge-ETHUSDT" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">--%</span>
+        </div>
+        <div class="my-3">
+          <div id="price-ETHUSDT" class="text-3xl font-extrabold font-mono tracking-tight text-white transition-colors duration-150">$--.---</div>
+        </div>
+        <div class="pt-3 border-t border-brandBorder/60 flex justify-between text-xs text-slate-400 font-mono">
+          <div>H: <span id="high-ETHUSDT" class="text-emerald-400 font-medium">--</span></div>
+          <div>L: <span id="low-ETHUSDT" class="text-rose-400 font-medium">--</span></div>
+          <div>Ticks: <span id="samples-ETHUSDT" class="text-slate-300 font-medium">0</span></div>
+        </div>
+      </div>
+
+      <!-- SOL Card -->
+      <div id="card-SOLUSDT" class="bg-brandCard border border-brandBorder rounded-2xl p-5 shadow-lg relative overflow-hidden transition-all duration-200 hover:border-slate-600">
+        <div class="flex justify-between items-start mb-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-black text-lg text-white">SOL</span>
+              <span class="text-xs font-mono text-slate-400">SOL/USDT</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-0.5" id="source-SOLUSDT">source: --</p>
+          </div>
+          <span id="badge-SOLUSDT" class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">--%</span>
+        </div>
+        <div class="my-3">
+          <div id="price-SOLUSDT" class="text-3xl font-extrabold font-mono tracking-tight text-white transition-colors duration-150">$--.---</div>
+        </div>
+        <div class="pt-3 border-t border-brandBorder/60 flex justify-between text-xs text-slate-400 font-mono">
+          <div>H: <span id="high-SOLUSDT" class="text-emerald-400 font-medium">--</span></div>
+          <div>L: <span id="low-SOLUSDT" class="text-rose-400 font-medium">--</span></div>
+          <div>Ticks: <span id="samples-SOLUSDT" class="text-slate-300 font-medium">0</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. MAIN REAL-TIME CHART & ACTIVE ALERTS GRID -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- CHART PANEL (2 Cols) -->
+      <div class="lg:col-span-2 bg-brandCard border border-brandBorder rounded-2xl p-5 shadow-lg flex flex-col">
+        <div class="flex flex-wrap items-center justify-between mb-4 gap-2">
+          <div>
+            <h2 class="font-bold text-white text-base">Real-Time Price Action</h2>
+            <p class="text-xs text-slate-400">Live tick-by-tick sliding window curve</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="selectChartAsset('ALL')" id="tab-chart-ALL" class="px-2.5 py-1 text-xs rounded-md font-semibold bg-cyan-950 text-cyan-300 border border-cyan-800">All (% Normalized)</button>
+            <button onclick="selectChartAsset('BTCUSDT')" id="tab-chart-BTCUSDT" class="px-2.5 py-1 text-xs rounded-md font-semibold text-slate-400 hover:text-white border border-brandBorder">BTC</button>
+            <button onclick="selectChartAsset('ETHUSDT')" id="tab-chart-ETHUSDT" class="px-2.5 py-1 text-xs rounded-md font-semibold text-slate-400 hover:text-white border border-brandBorder">ETH</button>
+            <button onclick="selectChartAsset('SOLUSDT')" id="tab-chart-SOLUSDT" class="px-2.5 py-1 text-xs rounded-md font-semibold text-slate-400 hover:text-white border border-brandBorder">SOL</button>
+          </div>
+        </div>
+        <div class="flex-1 min-h-[320px] relative">
+          <canvas id="liveChart"></canvas>
+        </div>
+      </div>
+
+      <!-- ALERTS & ANOMALIES FEED (1 Col) -->
+      <div class="bg-brandCard border border-brandBorder rounded-2xl p-5 shadow-lg flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="font-bold text-white text-base flex items-center gap-2">
+              <span>🚨</span> Alerts Feed
+            </h2>
+            <p class="text-xs text-slate-400">Triggered on &ge; threshold moves</p>
+          </div>
+          <span id="alerts-count" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-800 text-slate-300">0</span>
+        </div>
+
+        <div id="alerts-feed" class="flex-1 overflow-y-auto space-y-2.5 max-h-[340px] pr-1">
+          <div id="no-alerts-msg" class="h-44 flex flex-col items-center justify-center text-slate-500 text-xs text-center border border-dashed border-brandBorder rounded-xl p-4">
+            <div class="text-2xl mb-1">🛡️</div>
+            Waiting for price anomaly (&plusmn;5% movement within window)...
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="fixed top-20 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- JAVASCRIPT APP LOGIC -->
+  <script>
+    // State
+    let audioEnabled = true;
+    let selectedAsset = 'ALL';
+    let activeWindow = 300;
+    let priceHistory = {
+      BTCUSDT: [],
+      ETHUSDT: [],
+      SOLUSDT: []
+    };
+    let previousPrices = {};
+    let alertsList = [];
+    let ws = null;
+    let chart = null;
+
+    // Synthesized Web Audio Chime (Zero external mp3 files required)
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playAlertChime(direction) {
+      if (!audioEnabled) return;
+      try {
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+        if (direction === 'DROP') {
+          // Descending warning tone
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(480, now);
+          osc.frequency.exponentialRampToValueAtTime(220, now + 0.35);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        } else {
+          // Ascending bright chime
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.3);
+          gain.gain.setValueAtTime(0.3, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.31);
+        }
+      } catch (e) {
+        console.warn("Audio chime failed:", e);
+      }
+    }
+
+    function toggleAudio() {
+      audioEnabled = !audioEnabled;
+      document.getElementById('sound-icon').textContent = audioEnabled ? '🔊' : '🔇';
+      document.getElementById('sound-text').textContent = audioEnabled ? 'Sound: ON' : 'Sound: OFF';
+      if (audioEnabled) playAlertChime('SPIKE');
+    }
+
+    function requestDesktopNotifications() {
+      if (!("Notification" in window)) {
+        alert("This browser does not support desktop notifications.");
+        return;
+      }
+      Notification.requestPermission().then(permission => {
+        if (permission === "granted") {
+          new Notification("⚡ Crypto Tracker Pro", {
+            body: "Desktop alerts activated! You will receive push notifications on sharp price moves.",
+            icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>"
+          });
+        }
+      });
+    }
+
+    function showToast(alert) {
+      const isDrop = alert.direction === 'DROP';
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto p-4 rounded-xl border shadow-2xl backdrop-blur-md flex items-start gap-3 w-80 transform transition-all duration-300 translate-x-5 opacity-0 ${
+        isDrop ? 'bg-rose-950/90 border-rose-600 text-rose-100' : 'bg-emerald-950/90 border-emerald-600 text-emerald-100'
+      }`;
+      toast.innerHTML = `
+        <div class="text-2xl">${isDrop ? '🔻' : '🔺'}</div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sm tracking-wide">${alert.symbol} ${alert.direction}</span>
+            <span class="font-mono text-xs font-extrabold px-1.5 py-0.5 rounded ${isDrop ? 'bg-rose-900 text-rose-200' : 'bg-emerald-900 text-emerald-200'}">
+              ${alert.change_pct > 0 ? '+' : ''}${alert.change_pct}%
+            </span>
+          </div>
+          <div class="text-xs mt-1 text-slate-300 font-mono">
+            Price: $${alert.current_price.toFixed(alert.current_price > 100 ? 2 : 4)}
+          </div>
+        </div>
+      `;
+      container.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-x-5', 'opacity-0');
+      });
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-x-5');
+        setTimeout(() => toast.remove(), 350);
+      }, 5000);
+    }
+
+    // Chart.js Setup
+    function initChart() {
+      const ctx = document.getElementById('liveChart').getContext('2d');
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: 'BTC/USDT',
+              data: [],
+              borderColor: '#f59e0b',
+              backgroundColor: 'rgba(245, 158, 11, 0.08)',
+              borderWidth: 2,
+              tension: 0.25,
+              pointRadius: 0,
+              fill: true
+            },
+            {
+              label: 'ETH/USDT',
+              data: [],
+              borderColor: '#06b6d4',
+              backgroundColor: 'rgba(6, 182, 212, 0.08)',
+              borderWidth: 2,
+              tension: 0.25,
+              pointRadius: 0,
+              fill: true
+            },
+            {
+              label: 'SOL/USDT',
+              data: [],
+              borderColor: '#a855f7',
+              backgroundColor: 'rgba(168, 85, 247, 0.08)',
+              borderWidth: 2,
+              tension: 0.25,
+              pointRadius: 0,
+              fill: true
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            x: {
+              grid: { color: 'rgba(255, 255, 255, 0.04)' },
+              ticks: { color: '#64748b', maxTicksLimit: 8, font: { family: 'monospace', size: 10 } }
+            },
+            y: {
+              grid: { color: 'rgba(255, 255, 255, 0.06)' },
+              ticks: {
+                color: '#64748b',
+                font: { family: 'monospace', size: 10 },
+                callback: function(val) {
+                  return selectedAsset === 'ALL' ? val.toFixed(1) + '%' : '$' + val.toLocaleString();
+                }
+              }
+            }
+          },
+          plugins: {
+            legend: {
+              labels: { color: '#cbd5e1', font: { family: 'monospace', size: 11 } }
+            }
+          }
+        }
+      });
+    }
+
+    function selectChartAsset(asset) {
+      selectedAsset = asset;
+      ['ALL', 'BTCUSDT', 'ETHUSDT', 'SOLUSDT'].forEach(a => {
+        const btn = document.getElementById(`tab-chart-${a}`);
+        if (a === asset) {
+          btn.className = 'px-2.5 py-1 text-xs rounded-md font-semibold bg-cyan-950 text-cyan-300 border border-cyan-800';
+        } else {
+          btn.className = 'px-2.5 py-1 text-xs rounded-md font-semibold text-slate-400 hover:text-white border border-brandBorder';
+        }
+      });
+      refreshChart();
+    }
+
+    function refreshChart() {
+      if (!chart) return;
+      const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+      const maxLen = Math.max(...symbols.map(s => priceHistory[s].length), 0);
+      if (maxLen === 0) return;
+
+      const timestamps = (priceHistory.BTCUSDT.length ? priceHistory.BTCUSDT :
+                          priceHistory.ETHUSDT.length ? priceHistory.ETHUSDT :
+                          priceHistory.SOLUSDT).map(p => {
+        const d = new Date(p.timestamp);
+        return d.toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' });
+      });
+
+      chart.data.labels = timestamps;
+
+      symbols.forEach((sym, idx) => {
+        const hist = priceHistory[sym];
+        if (selectedAsset === 'ALL') {
+          chart.data.datasets[idx].hidden = false;
+          const base = hist.length ? hist[0].price : 1;
+          chart.data.datasets[idx].data = hist.map(h => ((h.price - base) / base) * 100);
+        } else if (selectedAsset === sym) {
+          chart.data.datasets[idx].hidden = false;
+          chart.data.datasets[idx].data = hist.map(h => h.price);
+        } else {
+          chart.data.datasets[idx].hidden = true;
+          chart.data.datasets[idx].data = [];
+        }
+      });
+
+      chart.update();
+    }
+
+    // Update UI on price tick
+    function handlePriceUpdate(data) {
+      const sym = data.symbol;
+      const price = data.price;
+      const prevPrice = previousPrices[sym];
+      previousPrices[sym] = price;
+
+      // Update Card
+      const card = document.getElementById(`card-${sym}`);
+      const priceElem = document.getElementById(`price-${sym}`);
+      const badgeElem = document.getElementById(`badge-${sym}`);
+      const sourceElem = document.getElementById(`source-${sym}`);
+      const highElem = document.getElementById(`high-${sym}`);
+      const lowElem = document.getElementById(`low-${sym}`);
+      const samplesElem = document.getElementById(`samples-${sym}`);
+
+      if (priceElem) {
+        priceElem.textContent = '$' + price.toLocaleString(undefined, {
+          minimumFractionDigits: price > 100 ? 2 : 4,
+          maximumFractionDigits: price > 100 ? 2 : 4
+        });
+      }
+
+      if (card && prevPrice !== undefined && prevPrice !== price) {
+        card.classList.remove('flash-up', 'flash-down');
+        void card.offsetWidth;
+        card.classList.add(price > prevPrice ? 'flash-up' : 'flash-down');
+      }
+
+      if (sourceElem && data.source) {
+        sourceElem.textContent = `source: ${data.source}`;
+      }
+
+      // Multi-window stats
+      if (data.stats && data.stats.windows && data.stats.windows[activeWindow]) {
+        const winStat = data.stats.windows[activeWindow];
+        if (highElem) highElem.textContent = '$' + winStat.high.toLocaleString();
+        if (lowElem) lowElem.textContent = '$' + winStat.low.toLocaleString();
+        if (samplesElem) samplesElem.textContent = winStat.samples_count;
+
+        if (badgeElem) {
+          const chg = winStat.change_pct;
+          badgeElem.textContent = `${chg > 0 ? '+' : ''}${chg.toFixed(2)}%`;
+          badgeElem.className = `font-mono text-xs font-bold px-2 py-0.5 rounded ${
+            chg >= 0 ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800' : 'bg-rose-950/80 text-rose-400 border border-rose-800'
+          }`;
+        }
+      }
+
+      // Append price to history
+      if (!priceHistory[sym]) priceHistory[sym] = [];
+      priceHistory[sym].push({ timestamp: data.timestamp, price: price });
+      if (priceHistory[sym].length > 60) priceHistory[sym].shift();
+
+      refreshChart();
+
+      // Trigger Alerts
+      if (data.alerts && data.alerts.length > 0) {
+        data.alerts.forEach(alert => {
+          addAlertToFeed(alert);
+          showToast(alert);
+          playAlertChime(alert.direction);
+
+          if (Notification.permission === "granted") {
+            new Notification(`🚨 ${alert.symbol} ${alert.direction} ${alert.change_pct}%`, {
+              body: `Current: $${alert.current_price} | High: $${alert.window_high} | Low: $${alert.window_low}`,
+              icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>"
+            });
+          }
+        });
+      }
+
+      document.getElementById('last-tick-clock').textContent =
+        `Last Tick: ${new Date(data.timestamp).toLocaleTimeString()}`;
+    }
+
+    function addAlertToFeed(alert) {
+      const feed = document.getElementById('alerts-feed');
+      const noAlerts = document.getElementById('no-alerts-msg');
+      if (noAlerts) noAlerts.remove();
+
+      alertsList.unshift(alert);
+      document.getElementById('alerts-count').textContent = alertsList.length;
+
+      const isDrop = alert.direction === 'DROP';
+      const item = document.createElement('div');
+      item.className = `p-3 rounded-xl border text-xs font-mono transition ${
+        isDrop ? 'bg-rose-950/30 border-rose-900/60 text-rose-200' : 'bg-emerald-950/30 border-emerald-900/60 text-emerald-200'
+      }`;
+      const time = new Date(alert.timestamp).toLocaleTimeString();
+      item.innerHTML = `
+        <div class="flex items-center justify-between mb-1">
+          <span class="font-bold flex items-center gap-1.5">
+            <span>${isDrop ? '🔻' : '🔺'}</span> ${alert.symbol}
+          </span>
+          <span class="px-1.5 py-0.5 rounded font-extrabold text-[11px] ${isDrop ? 'bg-rose-900/80 text-rose-100' : 'bg-emerald-900/80 text-emerald-100'}">
+            ${alert.change_pct > 0 ? '+' : ''}${alert.change_pct}%
+          </span>
+        </div>
+        <div class="flex justify-between text-[11px] text-slate-400">
+          <span>Price: $${alert.current_price.toFixed(2)}</span>
+          <span>Window: ${alert.window_seconds}s</span>
+          <span>${time}</span>
+        </div>
+      `;
+      feed.insertBefore(item, feed.firstChild);
+    }
+
+    function onThresholdChange(val) {
+      const pct = parseFloat(val);
+      document.getElementById('threshold-val').textContent = `\u00B1${pct.toFixed(1)}%`;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          action: 'update_config',
+          drop_pct: pct,
+          spike_pct: pct
+        }));
+      }
+    }
+
+    function setWindow(sec) {
+      activeWindow = sec;
+      [60, 300, 900].forEach(s => {
+        const btn = document.getElementById(`btn-win-${s}`);
+        if (s === sec) {
+          btn.className = 'px-2.5 py-0.5 text-xs font-medium bg-cyan-950 text-cyan-400 border border-brandBorder font-bold';
+        } else {
+          btn.className = 'px-2.5 py-0.5 text-xs font-medium border border-brandBorder bg-brandCard text-slate-400 hover:text-white';
+        }
+      });
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          action: 'update_config',
+          window_seconds: sec
+        }));
+      }
+    }
+
+    // Connect WebSocket
+    function connectWS() {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${window.location.host}/ws`;
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        const badge = document.getElementById('conn-badge');
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-950/80 text-emerald-400 border border-emerald-800';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> CONNECTED';
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = json = JSON.parse(event.data);
+          if (msg.type === 'initial_state') {
+            if (msg.config) {
+              document.getElementById('threshold-slider').value = msg.config.drop_threshold_pct;
+              document.getElementById('threshold-val').textContent = `\u00B1${msg.config.drop_threshold_pct.toFixed(1)}%`;
+            }
+            if (msg.stats) {
+              Object.keys(msg.stats).forEach(sym => {
+                const s = msg.stats[sym];
+                if (s.history) priceHistory[sym] = s.history;
+                handlePriceUpdate({
+                  symbol: sym,
+                  price: s.current_price,
+                  timestamp: s.last_timestamp,
+                  stats: s
+                });
+              });
+            }
+            if (msg.recent_alerts) {
+              msg.recent_alerts.forEach(a => addAlertToFeed(a));
+            }
+          } else if (msg.type === 'price_update') {
+            handlePriceUpdate(msg);
+          } else if (msg.type === 'config_update') {
+            if (msg.config) {
+              document.getElementById('threshold-slider').value = msg.config.drop_threshold_pct;
+              document.getElementById('threshold-val').textContent = `\u00B1${msg.config.drop_threshold_pct.toFixed(1)}%`;
+            }
+          }
+        } catch (e) {
+          console.error("Error processing WebSocket message:", e);
+        }
+      };
+
+      ws.onclose = () => {
+        const badge = document.getElementById('conn-badge');
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-950/80 text-rose-400 border border-rose-800';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span> RECONNECTING...';
+        setTimeout(connectWS, 2000);
+      };
+    }
+
+    // Init
+    window.addEventListener('DOMContentLoaded', () => {
+      initChart();
+      connectWS();
+    });
+  </script>
+</body>
+</html>

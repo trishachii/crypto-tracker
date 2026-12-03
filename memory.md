@@ -4,9 +4,9 @@
 Real-Time Crypto Price Tracker (Python, Kafka, Binance). Docs in docs/.
 
 ## Current Status
-- Milestone: M7 completed
-- Last completed: M7 Hardening, README, final review
-- Next step: M8 Stretch goals (optional, ask user which first)
+- Milestone: M8 completed
+- Last completed: M8 Real-time Trading Web Dashboard, Binance WebSocket stream, Multi-window & dynamic thresholds
+- Next step: Additional user requests or deployment options
 - Blockers: None
 
 ## Milestone Checklist
@@ -17,6 +17,7 @@ Real-Time Crypto Price Tracker (Python, Kafka, Binance). Docs in docs/.
 - [x] M5 Consumer and alerts
 - [x] M6 Simulation mode and end-to-end verification
 - [x] M7 Hardening, README, final review
+- [x] M8 Web Dashboard (FastAPI + WebSockets), Binance WS stream, multi-window & audio alerts
 
 ## Decisions
 - 2026-10-04 e2e_check.py asserts exactly 2 alerts (1 BTCUSDT DROP, 1 ETHUSDT SPIKE) by counting mock-email blocks; fails on any extras.
